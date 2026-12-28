@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Chrono Odyssée">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#1d2d4a" />
+      <stop offset="60%" stop-color="#0e1624" />
+      <stop offset="100%" stop-color="#070b12" />
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7da92" />
+      <stop offset="52%" stop-color="#e0ae52" />
+      <stop offset="100%" stop-color="#a87424" />
+    </linearGradient>
+    <linearGradient id="chrono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc" />
+      <stop offset="100%" stop-color="#0ea5e9" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+
+  <!-- Outer subtle frame glow ring -->
+  <circle cx="256" cy="256" r="196" fill="none" stroke="url(#gold)" stroke-width="14" />
+  <!-- Cardinal ticks -->
+  <line x1="256" y1="42" x2="256" y2="76" stroke="#f7da92" stroke-width="10" stroke-linecap="round" />
+  <line x1="256" y1="436" x2="256" y2="470" stroke="#f7da92" stroke-width="10" stroke-linecap="round" />
+  <line x1="42" y1="256" x2="76" y2="256" stroke="#f7da92" stroke-width="10" stroke-linecap="round" />
+  <line x1="436" y1="256" x2="470" y2="256" stroke="#f7da92" stroke-width="10" stroke-linecap="round" />
+
+  <!-- Chrono dashed orbit -->
+  <circle cx="256" cy="256" r="148" fill="none" stroke="url(#chrono)" stroke-width="9" stroke-dasharray="28 18" stroke-linecap="round" />
+
+  <!-- Hourglass emblem -->
+  <path
+    d="M176 146 H336 L176 366 H336 Z"
+    fill="rgba(56, 189, 248, 0.14)"
+    stroke="#f8f2e4"
+    stroke-width="16"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+  <!-- Top & bottom hourglass caps -->
+  <line x1="164" y1="146" x2="348" y2="146" stroke="url(#gold)" stroke-width="16" stroke-linecap="round" />
+  <line x1="164" y1="366" x2="348" y2="366" stroke="url(#gold)" stroke-width="16" stroke-linecap="round" />
+
+  <!-- Center core gem -->
+  <circle cx="256" cy="256" r="24" fill="#e0ae52" stroke="#f8f2e4" stroke-width="6" />
+</svg>

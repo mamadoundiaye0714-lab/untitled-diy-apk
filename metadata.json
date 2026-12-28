@@ -1,0 +1,6 @@
+{
+  "name": "Chrono Odyssée — Atelier Sculpté 3D",
+  "description": "Studio 3D interactif présentant des personnages sculptés organiquement pour Chrono Odyssée.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
