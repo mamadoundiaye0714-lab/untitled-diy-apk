@@ -1,0 +1,172 @@
+name: Build & Publish Android Debug APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Android or Web/PWA project structure
+        id: detect
+        shell: bash
+        run: |
+          if [ -f "gradlew" ] || [ -f "settings.gradle" ] || [ -f "settings.gradle.kts" ]; then
+            echo "mode=native" >> "$GITHUB_OUTPUT"
+            echo "android_dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f "android/gradlew" ] || [ -f "android/settings.gradle" ] || [ -f "android/settings.gradle.kts" ]; then
+            echo "mode=native" >> "$GITHUB_OUTPUT"
+            echo "android_dir=android" >> "$GITHUB_OUTPUT"
+          elif [ -f "package.json" ]; then
+            echo "mode=web-capacitor" >> "$GITHUB_OUTPUT"
+            echo "android_dir=android" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::No compatible Android/Gradle or Vite/Web project found in this repository."
+            exit 1
+          fi
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.detect.outputs.mode == 'web-capacitor' && '21' || '17' }}
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Node.js (for Web/PWA wrapper)
+        if: steps.detect.outputs.mode == 'web-capacitor'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build web assets and wrap with Capacitor Android
+        if: steps.detect.outputs.mode == 'web-capacitor'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run build
+
+          WEB_DIR="dist"
+          if [ ! -d "$WEB_DIR" ] && [ -d "build" ]; then
+            WEB_DIR="build"
+          fi
+          if [ ! -d "$WEB_DIR" ]; then
+            echo "::error::Web build output directory (dist/ or build/) not found."
+            exit 1
+          fi
+
+          APP_NAME="$(node -e "
+            const fs = require('fs');
+            let name = '';
+            if (fs.existsSync('metadata.json')) {
+              try { name = JSON.parse(fs.readFileSync('metadata.json','utf8')).name || ''; } catch {}
+            }
+            if (!name && fs.existsSync('package.json')) {
+              try { name = JSON.parse(fs.readFileSync('package.json','utf8')).name || ''; } catch {}
+            }
+            name = name.replace(/—.*$/, '').replace(/[^a-zA-Z0-9\u00C0-\u00FF ]+/g, ' ').trim();
+            console.log(name || 'AndroidApp');
+          ")"
+          APP_SLUG="$(node -e "
+            const raw = process.argv[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const clean = raw.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'app';
+            console.log(/^[a-z]/.test(clean) ? clean : 'app' + clean);
+          " "$APP_NAME")"
+          APP_ID="${CAPACITOR_APP_ID:-com.aistudio.${APP_SLUG}}"
+
+          echo "Wrapping web app '$APP_NAME' with applicationId '$APP_ID' (webDir=$WEB_DIR)"
+
+          if [ ! -d "node_modules/@capacitor/android" ]; then
+            npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          fi
+
+          if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+            npx cap init "$APP_NAME" "$APP_ID" --web-dir "$WEB_DIR"
+          fi
+
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+          npx cap sync android
+
+      - name: Compile Debug APK with Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANDROID_DIR="${{ steps.detect.outputs.android_dir }}"
+          cd "$ANDROID_DIR"
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Locate generated Debug APK and compute SHA-256
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find . -path '*/build/outputs/apk/debug/*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "::error::No debug APK found under */build/outputs/apk/debug/."
+            exit 1
+          fi
+          mkdir -p release-assets
+          cp "$APK_PATH" release-assets/app-debug.apk
+          SHA256="$(sha256sum release-assets/app-debug.apk | awk '{print $1}')"
+          SIZE="$(du -h release-assets/app-debug.apk | awk '{print $1}')"
+          echo "source_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "Found APK: $APK_PATH ($SIZE) SHA-256: $SHA256"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: release-assets/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish rolling GitHub Release with permanent APK URL
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-debug
+          name: Latest Debug APK
+          make_latest: 'true'
+          draft: false
+          prerelease: false
+          files: release-assets/app-debug.apk
+          body: |
+            Automated Debug APK build from commit `${{ github.sha }}`.
+
+            - **Project mode:** `${{ steps.detect.outputs.mode }}`
+            - **File size:** `${{ steps.apk.outputs.size }}`
+            - **SHA-256:** `${{ steps.apk.outputs.sha256 }}`
+            - **Permanent direct download URL:**
+              `https://github.com/${{ github.repository }}/releases/download/latest-debug/app-debug.apk`
